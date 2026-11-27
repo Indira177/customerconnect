@@ -1,0 +1,163 @@
+.login-container {
+  min-height: 100vh;
+  display: flex;
+  background: #f5f7fb;
+}
+
+.login-left {
+  width: 45%;
+  background: linear-gradient(140deg, #111827, #1e40af);
+  color: white;
+  padding: 45px 55px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.login-logo {
+  width: 45px;
+  height: 45px;
+  background: #3b82f6;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.login-brand h2 {
+  font-size: 20px;
+}
+
+.login-message {
+  max-width: 480px;
+}
+
+.login-message h1 {
+  font-size: 46px;
+  line-height: 1.2;
+  margin-bottom: 22px;
+}
+
+.login-message p {
+  color: #d1d5db;
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.login-footer {
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
+.login-right {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 430px;
+  background: white;
+  padding: 42px;
+  border-radius: 18px;
+  box-shadow: 0 12px 45px rgba(0, 0, 0, 0.06);
+}
+
+.login-card h1 {
+  font-size: 29px;
+  color: #172033;
+  margin-bottom: 9px;
+}
+
+.login-subtitle {
+  color: #8992a4;
+  font-size: 14px;
+  margin-bottom: 32px;
+}
+
+.login-card form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 20px 0 9px;
+}
+
+.login-input {
+  height: 49px;
+  border: 1px solid #e1e6ef;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 13px;
+  color: #8992a4;
+}
+
+.login-input:focus-within {
+  border-color: #2563eb;
+}
+
+.login-input input {
+  width: 100%;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  color: #172033;
+}
+
+.login-button {
+  width: 100%;
+  height: 49px;
+  margin-top: 28px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-button:hover {
+  background: #1d4ed8;
+}
+
+.signup-text {
+  text-align: center;
+  font-size: 12px;
+  color: #8992a4;
+  margin-top: 25px;
+}
+
+.signup-text span {
+  color: #2563eb;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 750px) {
+  .login-left {
+    display: none;
+  }
+
+  .login-right {
+    padding: 20px;
+  }
+
+  .login-card {
+    padding: 28px 22px;
+  }
+}
