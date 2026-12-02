@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -15,6 +16,8 @@ from app.models.product import Product
 from app.models.expense import Expense
 from app.utils.dependencies import get_current_user
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/ai-assistant",
@@ -59,7 +62,8 @@ def get_business_insights(
 
     if net_cash_flow < 0:
         recommendations.append(
-            "Your expenses are higher than your completed revenue. Review unnecessary expenses."
+            "Your expenses are higher than your completed revenue. "
+            "Review unnecessary expenses."
         )
     elif net_cash_flow == 0:
         recommendations.append(
@@ -67,17 +71,20 @@ def get_business_insights(
         )
     else:
         recommendations.append(
-            "Your business has positive net cash flow. Continue monitoring expenses and sales."
+            "Your business has positive net cash flow. "
+            "Continue monitoring expenses and sales."
         )
 
     if low_stock_products:
         recommendations.append(
-            "Some products have low stock. Replenish inventory to avoid missing sales."
+            "Some products have low stock. "
+            "Replenish inventory to avoid missing sales."
         )
 
     if total_orders == 0:
         recommendations.append(
-            "You have no orders yet. Start adding orders to track your business performance."
+            "You have no orders yet. Start adding orders "
+            "to track your business performance."
         )
 
     return {
@@ -122,7 +129,6 @@ def ai_business_chat(
     current_user: User = Depends(get_current_user)
 ):
 
-    # Get OpenAI API key
     api_key = os.getenv("OPENAI_API_KEY")
 
     if not api_key:
@@ -179,17 +185,17 @@ def ai_business_chat(
     }
 
     try:
-        # Connect to OpenAI
         client = OpenAI(
             api_key=api_key
         )
 
-        # Generate AI response
+        model = os.getenv(
+            "OPENAI_MODEL",
+            "gpt-6-luna"
+        )
+
         response = client.responses.create(
-            model=os.getenv(
-                "OPENAI_MODEL",
-                "gpt-6-luna"
-            ),
+            model=model,
             instructions=(
                 "You are CustomerConnect AI Business Assistant. "
                 "Help small business owners understand their business. "
@@ -216,10 +222,12 @@ def ai_business_chat(
         }
 
     except OpenAIError:
+        logger.exception("OpenAI API request failed")
+
         raise HTTPException(
             status_code=502,
             detail=(
                 "AI service request failed. "
-                "Please check your OpenAI API access and try again."
+                "Please check Render logs for the actual error."
             )
         )
