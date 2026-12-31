@@ -14,6 +14,15 @@ from app.routers.reminders import router as reminder_router
 from app.routers.ai_assistant import router as ai_assistant_router
 from app.routers.reports import router as reports_router
 from app.routers import settings, search
+from app.routers.business_intelligence import router as business_intelligence_router
+from app.routers.customer_intelligence import router as customer_intelligence_router
+from app.routers.sales_intelligence import router as sales_intelligence_router
+from app.routers.inventory_intelligence import router as inventory_intelligence_router
+from app.routers.business_health import router as business_health_router
+from app.routers.ai_recommendations import router as ai_recommendations_router
+from app.routers.business_simulator import router as business_simulator_router
+from app.routers.ai_decision_memory import router as ai_decision_memory_router
+from app.routers.ai_action_assistant import router as ai_action_assistant_router
 
 from app.models.user import User
 from app.utils.dependencies import get_current_user
@@ -25,11 +34,10 @@ app = FastAPI(
     version="1.0.0"
 )
 
-
 # CORS CONFIGURATION
 allowed_origins = os.getenv(
     "CORS_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173"
+    ""
 )
 
 origins = [
@@ -38,6 +46,18 @@ origins = [
     if origin.strip()
 ]
 
+# Allow local laptop website and deployed website
+origins.extend([
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "https://mycustomerconnect.netlify.app"
+])
+
+# Remove duplicate origins
+origins = list(set(origins))
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -45,7 +65,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 # REGISTER ROUTERS
 app.include_router(auth_router)
@@ -60,6 +79,14 @@ app.include_router(ai_assistant_router)
 app.include_router(reports_router)
 app.include_router(settings.router)
 app.include_router(search.router)
+app.include_router(business_intelligence_router)
+app.include_router(customer_intelligence_router)
+app.include_router(sales_intelligence_router)
+app.include_router(inventory_intelligence_router)
+app.include_router(business_health_router)
+app.include_router(ai_recommendations_router)
+app.include_router(business_simulator_router)
+app.include_router(ai_action_assistant_router)
 
 
 @app.get("/")

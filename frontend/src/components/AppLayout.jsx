@@ -34,7 +34,12 @@ const menuItems = [
   { name: "Expenses", icon: Receipt, path: "/expenses" },
   { name: "Reports", icon: BarChart3, path: "/reports" },
   { name: "Reminders", icon: Bell, path: "/reminders" },
-  { name: "AI Assistant", icon: Bot, path: "/ai-assistant" }
+  { name: "AI Assistant", icon: Bot, path: "/ai-assistant" },
+  {
+    name: "AI Action Assistant",
+    icon: Sparkles,
+    path: "/ai-action-assistant"
+  }
 ];
 
 function AppLayout({ children, title, subtitle }) {

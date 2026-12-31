@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import {
   Bot,
   TrendingUp,
@@ -13,6 +15,11 @@ import {
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
+  ThumbsUp,
+  ThumbsDown,
+  Clock,
+  ClipboardList,
+  Save,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -20,6 +27,8 @@ import AppLayout from "../components/AppLayout";
 import "../App.css";
 
 function AIAssistant() {
+  const navigate = useNavigate();
+
   const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -29,6 +38,28 @@ function AIAssistant() {
   const [chatError, setChatError] = useState("");
   const [chatHistory, setChatHistory] = useState([]);
 
+  // Advanced AI Recommendations
+  const [advancedRecommendations, setAdvancedRecommendations] = useState(null);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(false);
+  const [recommendationsError, setRecommendationsError] = useState("");
+  const [savingRecommendationId, setSavingRecommendationId] = useState(null);
+  const [savedRecommendationIds, setSavedRecommendationIds] = useState({});
+  const [recommendationSuccess, setRecommendationSuccess] = useState("");
+
+  // AI Decision Memory
+  const [decisionRecords, setDecisionRecords] = useState([]);
+  const [decisionsLoading, setDecisionsLoading] = useState(false);
+  const [decisionsError, setDecisionsError] = useState("");
+  const [decisionActionLoading, setDecisionActionLoading] = useState(null);
+  const [decisionSuccess, setDecisionSuccess] = useState("");
+
+  // Outcome form
+  const [selectedOutcomeId, setSelectedOutcomeId] = useState(null);
+  const [actionTaken, setActionTaken] = useState("");
+  const [outcomeNotes, setOutcomeNotes] = useState("");
+  const [outcomeStatus, setOutcomeStatus] = useState("improved");
+  const [outcomeLoading, setOutcomeLoading] = useState(false);
+
   const formatCurrency = (amount) =>
     new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -36,8 +67,43 @@ function AIAssistant() {
       maximumFractionDigits: 2,
     }).format(Number(amount || 0));
 
+  // Connect accepted recommendations to AI Action Assistant
+  const openAIActionAssistant = (decision) => {
+    const title = decision.recommendation_title || "";
+    const details = decision.recommendation_details || "";
+
+    const combinedText = `${title} ${details}`.toLowerCase();
+
+    let action = "followup";
+
+    if (
+      combinedText.includes("payment") ||
+      combinedText.includes("outstanding") ||
+      combinedText.includes("collection") ||
+      combinedText.includes("cash flow")
+    ) {
+      action = "payment";
+    } else if (
+      combinedText.includes("stock") ||
+      combinedText.includes("inventory") ||
+      combinedText.includes("reorder")
+    ) {
+      action = "inventory";
+    }
+
+    const params = new URLSearchParams({
+      action,
+      decisionId: String(decision.id),
+      title,
+      suggestedAction: details,
+    });
+
+    navigate(`/ai-action-assistant?${params.toString()}`);
+  };
+
   useEffect(() => {
     fetchInsights();
+    fetchDecisionRecords();
   }, []);
 
   const fetchInsights = async () => {
@@ -57,6 +123,170 @@ function AIAssistant() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchDecisionRecords = async () => {
+    try {
+      setDecisionsLoading(true);
+      setDecisionsError("");
+
+      const response = await api.get(
+        "/api/ai-decision-memory/list"
+      );
+
+      setDecisionRecords(response.data.decisions || []);
+    } catch (err) {
+      setDecisionsError(
+        err.response?.data?.detail ||
+          "Unable to load Decision Memory records."
+      );
+    } finally {
+      setDecisionsLoading(false);
+    }
+  };
+
+  const generateAdvancedRecommendations = async () => {
+    try {
+      setRecommendationsLoading(true);
+      setRecommendationsError("");
+      setRecommendationSuccess("");
+      setAdvancedRecommendations(null);
+      setSavedRecommendationIds({});
+
+      const response = await api.post(
+        "/api/ai-recommendations/generate"
+      );
+
+      setAdvancedRecommendations(
+        response.data.ai_recommendations || null
+      );
+    } catch (err) {
+      setRecommendationsError(
+        err.response?.data?.detail ||
+          "Unable to generate AI recommendations. Please try again."
+      );
+    } finally {
+      setRecommendationsLoading(false);
+    }
+  };
+
+  const saveRecommendation = async (item) => {
+    try {
+      setSavingRecommendationId(item.title);
+      setRecommendationsError("");
+      setRecommendationSuccess("");
+
+      const response = await api.post(
+        "/api/ai-decision-memory/save-generated",
+        {
+          title: item.title,
+          priority: item.priority,
+          problem: item.problem,
+          reason: item.reason,
+          suggested_action: item.suggested_action,
+          expected_benefit: item.expected_benefit,
+        }
+      );
+
+      const decisionId = response.data.decision_id;
+      const isDuplicate = response.data.duplicate === true;
+
+      setSavedRecommendationIds((previous) => ({
+        ...previous,
+        [item.title]: decisionId,
+      }));
+
+      setRecommendationSuccess(
+        isDuplicate
+          ? "This recommendation already exists in Decision Memory. Existing record loaded."
+          : "New recommendation saved successfully to Decision Memory."
+      );
+
+      await fetchDecisionRecords();
+    } catch (err) {
+      setRecommendationsError(
+        err.response?.data?.detail ||
+          "Unable to save recommendation. Please try again."
+      );
+    } finally {
+      setSavingRecommendationId(null);
+    }
+  };
+
+  const updateOwnerDecision = async (decisionId, ownerDecision) => {
+    try {
+      setDecisionActionLoading(decisionId);
+      setDecisionsError("");
+      setDecisionSuccess("");
+
+      await api.patch(
+        `/api/ai-decision-memory/${decisionId}/decision`,
+        {
+          owner_decision: ownerDecision,
+        }
+      );
+
+      setDecisionSuccess(
+        `Recommendation marked as ${ownerDecision}.`
+      );
+
+      await fetchDecisionRecords();
+    } catch (err) {
+      setDecisionsError(
+        err.response?.data?.detail ||
+          "Unable to update the owner decision."
+      );
+    } finally {
+      setDecisionActionLoading(null);
+    }
+  };
+
+  const openOutcomeForm = (decision) => {
+    setSelectedOutcomeId(decision.id);
+    setActionTaken(decision.action_taken || "");
+    setOutcomeNotes(decision.outcome_notes || "");
+    setOutcomeStatus(
+      decision.outcome_status === "not_recorded"
+        ? "improved"
+        : decision.outcome_status
+    );
+  };
+
+  const saveOutcome = async (e) => {
+    e.preventDefault();
+
+    if (!selectedOutcomeId) {
+      return;
+    }
+
+    try {
+      setOutcomeLoading(true);
+      setDecisionsError("");
+      setDecisionSuccess("");
+
+      await api.patch(
+        `/api/ai-decision-memory/${selectedOutcomeId}/outcome`,
+        {
+          action_taken: actionTaken,
+          outcome_notes: outcomeNotes,
+          outcome_status: outcomeStatus,
+        }
+      );
+
+      setDecisionSuccess("Business outcome saved successfully.");
+      setSelectedOutcomeId(null);
+      setActionTaken("");
+      setOutcomeNotes("");
+
+      await fetchDecisionRecords();
+    } catch (err) {
+      setDecisionsError(
+        err.response?.data?.detail ||
+          "Unable to save the business outcome."
+      );
+    } finally {
+      setOutcomeLoading(false);
     }
   };
 
@@ -105,7 +335,7 @@ function AIAssistant() {
   const metrics = insights
     ? [
         {
-          title: "Total Revenue",
+          title: "Total Collections",
           value: formatCurrency(insights.total_revenue),
           icon: IndianRupee,
           color: "#2563eb",
@@ -140,6 +370,19 @@ function AIAssistant() {
         },
       ]
     : [];
+
+  const getDecisionColor = (decision) => {
+    if (decision === "accepted") return "#15803d";
+    if (decision === "rejected") return "#dc2626";
+    return "#b45309";
+  };
+
+  const getOutcomeLabel = (status) => {
+    if (status === "improved") return "Improved";
+    if (status === "no_change") return "No Change";
+    if (status === "worsened") return "Worsened";
+    return "Not Recorded";
+  };
 
   return (
     <AppLayout>
@@ -208,13 +451,17 @@ function AIAssistant() {
             gap: 16px;
           }
 
-          .ai-metric-card {
+          .ai-metric-card,
+          .ai-panel {
             background: #fff;
-            padding: 19px;
             border: 1px solid #e5e7eb;
             border-radius: 13px;
-            min-width: 0;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+            min-width: 0;
+          }
+
+          .ai-metric-card {
+            padding: 19px;
           }
 
           .ai-metric-top {
@@ -250,12 +497,7 @@ function AIAssistant() {
           }
 
           .ai-panel {
-            background: #fff;
-            border: 1px solid #e5e7eb;
-            border-radius: 13px;
             padding: 22px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-            min-width: 0;
           }
 
           .ai-recommendation {
@@ -283,8 +525,10 @@ function AIAssistant() {
             margin: -4px 0 16px;
           }
 
-          .ai-stock-count strong {
+          .ai-stock-count strong,
+          .ai-stock-danger {
             color: #dc2626;
+            font-weight: 700;
           }
 
           .ai-stock-table-wrap {
@@ -316,11 +560,13 @@ function AIAssistant() {
             display: none;
           }
 
-          .ai-stock-card {
+          .ai-stock-card,
+          .decision-card {
             border: 1px solid #e5e7eb;
             border-radius: 10px;
-            padding: 14px;
-            margin-top: 10px;
+            padding: 16px;
+            margin-top: 12px;
+            background: #fff;
           }
 
           .ai-stock-card h3 {
@@ -338,54 +584,15 @@ function AIAssistant() {
             border-top: 1px solid #f1f5f9;
           }
 
-          .ai-stock-info span {
-            color: #64748b;
-          }
-
-          .ai-stock-danger {
-            color: #dc2626;
-            font-weight: 700;
-          }
-
           .ai-stock-success {
             display: flex;
             align-items: center;
             gap: 9px;
             color: #15803d;
+            font-size: 14px;
+            padding: 13px;
             background: #f0fdf4;
-            padding: 14px;
             border-radius: 9px;
-            font-size: 14px;
-          }
-
-          .ai-error {
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            border-radius: 10px;
-            padding: 15px;
-            color: #b91c1c;
-            font-size: 14px;
-          }
-
-          .ai-retry {
-            border: none;
-            background: #eff6ff;
-            color: #2563eb;
-            padding: 9px 13px;
-            border-radius: 7px;
-            cursor: pointer;
-            margin-top: 10px;
-            font-weight: 600;
-          }
-
-          .ai-loading {
-            min-height: 180px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            color: #64748b;
           }
 
           .ai-chat-panel {
@@ -396,15 +603,27 @@ function AIAssistant() {
           .ai-chat-header {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 18px 21px;
+            gap: 13px;
+            padding: 20px 22px;
             border-bottom: 1px solid #e5e7eb;
+          }
+
+          .ai-chat-header h2 {
+            font-size: 17px;
+            margin: 0 0 4px;
+            color: #1e293b;
+          }
+
+          .ai-chat-header p {
+            font-size: 13px;
+            margin: 0;
+            color: #64748b;
           }
 
           .ai-chat-avatar {
             width: 43px;
             height: 43px;
-            border-radius: 50%;
+            border-radius: 12px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -413,51 +632,35 @@ function AIAssistant() {
             flex-shrink: 0;
           }
 
-          .ai-chat-header h2 {
-            margin: 0 0 4px;
-            font-size: 17px;
-            color: #1e293b;
-          }
-
-          .ai-chat-header p {
-            margin: 0;
-            color: #16a34a;
-            font-size: 12px;
-          }
-
           .ai-chat-body {
-            background: #f8fafc;
-            padding: 20px;
-            height: 350px;
+            padding: 22px;
+            min-height: 220px;
+            max-height: 430px;
             overflow-y: auto;
           }
 
           .ai-chat-empty {
-            height: 100%;
+            min-height: 175px;
             display: flex;
             flex-direction: column;
-            align-items: center;
             justify-content: center;
+            align-items: center;
             text-align: center;
-            color: #64748b;
+            color: #475569;
             gap: 10px;
           }
 
-          .ai-chat-empty strong {
-            color: #334155;
-            font-size: 15px;
-          }
-
           .ai-chat-empty p {
+            color: #64748b;
             font-size: 13px;
             margin: 0;
           }
 
           .ai-chat-row {
             display: flex;
-            gap: 9px;
-            margin-bottom: 18px;
             align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 18px;
           }
 
           .ai-chat-row.user-row {
@@ -467,126 +670,241 @@ function AIAssistant() {
           .ai-message-avatar {
             width: 31px;
             height: 31px;
-            flex-shrink: 0;
             border-radius: 50%;
+            background: #eff6ff;
+            color: #2563eb;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #e2e8f0;
-            color: #475569;
+            flex-shrink: 0;
           }
 
           .user-row .ai-message-avatar {
-            background: #dbeafe;
-            color: #2563eb;
+            background: #f1f5f9;
+            color: #475569;
           }
 
           .ai-message {
             max-width: 82%;
-            padding: 12px 14px;
-            border-radius: 12px;
-            background: #fff;
-            border: 1px solid #e5e7eb;
+            background: #f8fafc;
+            border-radius: 10px;
+            padding: 11px 14px;
             min-width: 0;
           }
 
           .user-row .ai-message {
-            background: #dbeafe;
-            border-color: #bfdbfe;
+            background: #eff6ff;
           }
 
           .ai-message-name {
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 700;
-            color: #64748b;
-            margin-bottom: 6px;
+            color: #475569;
+            margin-bottom: 5px;
           }
 
           .ai-message-text {
+            font-size: 14px;
+            color: #334155;
+            line-height: 1.6;
             margin: 0;
-            font-size: 13px;
-            line-height: 1.65;
-            color: #1e293b;
             white-space: pre-wrap;
             overflow-wrap: anywhere;
           }
 
           .ai-typing {
-            font-size: 13px;
             color: #64748b;
-            margin-left: 40px;
+            font-size: 13px;
+            font-style: italic;
           }
 
           .ai-chat-error {
-            margin: 12px 20px 0;
             color: #dc2626;
             font-size: 13px;
+            padding: 0 22px;
           }
 
           .ai-chat-form {
             display: flex;
             gap: 10px;
-            padding: 15px 18px;
-            background: #fff;
+            padding: 17px 22px;
             border-top: 1px solid #e5e7eb;
+          }
+
+          .ai-chat-input,
+          .decision-input,
+          .decision-textarea,
+          .decision-select {
+            width: 100%;
+            min-width: 0;
+            padding: 11px 13px;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            outline: none;
+            font-size: 14px;
+            background: #fff;
+            color: #334155;
           }
 
           .ai-chat-input {
             flex: 1;
-            min-width: 0;
-            height: 45px;
-            border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            padding: 10px 13px;
-            font-size: 14px;
-            outline: none;
-            box-sizing: border-box;
           }
 
-          .ai-chat-input:focus {
+          .ai-chat-input:focus,
+          .decision-input:focus,
+          .decision-textarea:focus,
+          .decision-select:focus {
             border-color: #2563eb;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
           }
 
-          .ai-send-btn {
-            border: none;
-            border-radius: 9px;
-            background: #2563eb;
-            color: white;
-            padding: 0 19px;
-            display: flex;
+          .decision-textarea {
+            resize: vertical;
+            min-height: 85px;
+          }
+
+          .ai-send-btn,
+          .ai-retry,
+          .decision-btn {
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
-            font-size: 14px;
+            gap: 7px;
+            border: none;
+            border-radius: 9px;
+            padding: 11px 16px;
+            background: #2563eb;
+            color: #fff;
+            font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            flex-shrink: 0;
           }
 
-          .ai-send-btn:disabled {
-            opacity: 0.55;
+          .ai-send-btn:disabled,
+          .ai-retry:disabled,
+          .decision-btn:disabled {
+            opacity: 0.6;
             cursor: not-allowed;
           }
 
-          @media (max-width: 1050px) {
+          .ai-retry {
+            margin-top: 8px;
+          }
+
+          .decision-btn {
+            margin: 5px 5px 5px 0;
+          }
+
+          .decision-btn.accept {
+            background: #15803d;
+          }
+
+          .decision-btn.reject {
+            background: #dc2626;
+          }
+
+          .decision-btn.pending {
+            background: #64748b;
+          }
+
+          .decision-btn.outcome {
+            background: #7c3aed;
+          }
+
+          .ai-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+            padding: 13px 15px;
+            border-radius: 9px;
+            font-size: 14px;
+            margin-top: 15px;
+          }
+
+          .ai-success {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #166534;
+            padding: 12px 14px;
+            border-radius: 9px;
+            font-size: 13px;
+            margin-top: 12px;
+          }
+
+          .decision-status {
+            display: inline-block;
+            border-radius: 20px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            background: #f1f5f9;
+            text-transform: capitalize;
+          }
+
+          .decision-card h3 {
+            color: #1e293b;
+            font-size: 16px;
+            margin: 0 0 10px;
+          }
+
+          .decision-card p {
+            color: #475569;
+            font-size: 14px;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+          }
+
+          .decision-form {
+            margin-top: 16px;
+            padding: 16px;
+            border: 1px solid #ddd6fe;
+            background: #faf5ff;
+            border-radius: 10px;
+          }
+
+          .decision-form label {
+            display: block;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 600;
+            margin: 12px 0 6px;
+          }
+
+          .decision-meta {
+            color: #64748b;
+            font-size: 12px;
+            margin-top: 8px;
+          }
+
+          @media (max-width: 1000px) {
             .ai-metrics {
               grid-template-columns: repeat(2, minmax(0, 1fr));
             }
           }
 
-          @media (max-width: 750px) {
-            .ai-heading h1 {
-              font-size: 23px;
+          @media (max-width: 600px) {
+            .ai-metrics {
+              grid-template-columns: 1fr 1fr;
+              gap: 10px;
             }
 
-            .ai-heading-icon {
-              width: 46px;
-              height: 46px;
+            .ai-metric-card {
+              padding: 13px;
             }
 
             .ai-panel {
               padding: 16px;
+            }
+
+            .ai-chat-panel {
+              padding: 0;
+            }
+
+            .ai-chat-form {
+              padding: 13px;
+            }
+
+            .ai-send-btn {
+              padding: 10px 12px;
             }
 
             .ai-stock-table-wrap {
@@ -597,89 +915,8 @@ function AIAssistant() {
               display: block;
             }
 
-            .ai-chat-panel {
-              padding: 0;
-            }
-
-            .ai-chat-header {
-              padding: 15px;
-            }
-
-            .ai-chat-body {
-              height: 360px;
-              padding: 14px;
-            }
-
-            .ai-message {
-              max-width: 86%;
-            }
-
-            .ai-chat-form {
-              padding: 12px;
-            }
-
-            .ai-send-btn {
-              padding: 0 14px;
-            }
-          }
-
-          @media (max-width: 420px) {
-            .ai-heading {
-              align-items: flex-start;
-              gap: 11px;
-            }
-
-            .ai-heading h1 {
-              font-size: 20px;
-            }
-
-            .ai-heading p {
-              font-size: 12px;
-              line-height: 1.5;
-            }
-
-            .ai-metrics {
-              grid-template-columns: repeat(2, minmax(0, 1fr));
-              gap: 9px;
-            }
-
-            .ai-metric-card {
-              padding: 13px;
-            }
-
-            .ai-metric-top {
-              margin-bottom: 12px;
-            }
-
-            .ai-metric-icon {
-              width: 32px;
-              height: 32px;
-            }
-
-            .ai-metric-label {
-              font-size: 11px;
-            }
-
-            .ai-metric-value {
-              font-size: 16px;
-            }
-
-            .ai-section-title {
-              font-size: 17px;
-            }
-
-            .ai-chat-form {
-              gap: 7px;
-              padding: 10px;
-            }
-
-            .ai-chat-input {
-              font-size: 12px;
-              padding: 9px;
-            }
-
-            .ai-send-btn {
-              padding: 0 11px;
+            .decision-btn {
+              padding: 9px 11px;
               font-size: 12px;
             }
           }
@@ -687,105 +924,502 @@ function AIAssistant() {
 
         <div className="ai-heading">
           <div className="ai-heading-icon">
-            <Bot size={29} />
+            <Bot size={28} />
           </div>
           <div>
             <h1>AI Business Assistant</h1>
             <p>
-              Understand your business and make smarter decisions with AI.
+              Understand your business performance and make smarter decisions.
             </p>
           </div>
         </div>
 
-        {loading && (
-          <div className="ai-panel ai-loading">
-            <Bot size={28} />
-            <p>Loading AI Business Assistant...</p>
-          </div>
-        )}
-
-        {!loading && error && (
+        {loading ? (
+          <div className="ai-panel">Loading business insights...</div>
+        ) : error ? (
           <div className="ai-error">
-            <AlertTriangle size={18} style={{ verticalAlign: "middle" }} />
-            {" "}{error}
-            <br />
-            <button className="ai-retry" onClick={fetchInsights}>
-              <RefreshCw size={14} style={{ verticalAlign: "middle" }} />
-              {" "}Retry
+            {error}
+            <button
+              type="button"
+              className="ai-retry"
+              onClick={fetchInsights}
+            >
+              <RefreshCw size={14} />
+              Retry
             </button>
           </div>
-        )}
-
-        {!loading && insights && (
+        ) : (
           <>
-            <section className="ai-section">
-              <h2 className="ai-section-title">
-                <TrendingUp size={21} />
-                Business Insights
-              </h2>
+            <p className="ai-welcome">
+              Here is a summary of your business performance.
+            </p>
 
-              <p className="ai-welcome">
-                Welcome, <strong>{insights.business_name}</strong>. Here's
-                your business overview.
-              </p>
+            <div className="ai-metrics">
+              {metrics.map((metric) => {
+                const Icon = metric.icon;
 
-              <div className="ai-metrics">
-                {metrics.map((metric) => {
-                  const Icon = metric.icon;
-
-                  return (
-                    <div className="ai-metric-card" key={metric.title}>
-                      <div className="ai-metric-top">
-                        <p className="ai-metric-label">{metric.title}</p>
-                        <div
-                          className="ai-metric-icon"
-                          style={{
-                            background: metric.background,
-                            color: metric.color,
-                          }}
-                        >
-                          <Icon size={20} />
-                        </div>
-                      </div>
-
-                      <h3
-                        className="ai-metric-value"
+                return (
+                  <div className="ai-metric-card" key={metric.title}>
+                    <div className="ai-metric-top">
+                      <p className="ai-metric-label">{metric.title}</p>
+                      <div
+                        className="ai-metric-icon"
                         style={{
-                          color:
-                            metric.title === "Net Cash Flow"
-                              ? metric.color
-                              : "#1e293b",
+                          color: metric.color,
+                          background: metric.background,
                         }}
                       >
-                        {metric.value}
-                      </h3>
+                        <Icon size={20} />
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            </section>
+                    <p className="ai-metric-value">{metric.value}</p>
+                  </div>
+                );
+              })}
+            </div>
 
             <section className="ai-section ai-panel">
               <h2 className="ai-section-title">
-                <Sparkles size={21} />
-                AI Recommendations
+                <Lightbulb size={21} />
+                Business Recommendations
               </h2>
 
               {insights.ai_recommendations?.length > 0 ? (
-                insights.ai_recommendations.map((item, index) => (
+                insights.ai_recommendations.map((recommendation, index) => (
                   <div className="ai-recommendation" key={index}>
-                    <Lightbulb
+                    <AlertTriangle
+                      size={18}
                       className="ai-recommendation-icon"
-                      size={19}
                     />
-                    <span>{item}</span>
+                    <span>{recommendation}</span>
                   </div>
                 ))
               ) : (
-                <p>No recommendations available.</p>
+                <p>No basic recommendations available right now.</p>
               )}
             </section>
 
+            {/* ADVANCED AI RECOMMENDATIONS */}
+            <section className="ai-section ai-panel">
+              <h2 className="ai-section-title">
+                <Sparkles size={21} />
+                Advanced AI Business Recommendations
+              </h2>
+
+              <p className="ai-welcome">
+                AI analyses your business data and suggests actions based on
+                your actual business performance.
+              </p>
+
+              <button
+                type="button"
+                className="ai-retry"
+                onClick={generateAdvancedRecommendations}
+                disabled={recommendationsLoading}
+              >
+                {recommendationsLoading ? (
+                  <>
+                    <RefreshCw size={15} />
+                    Generating recommendations...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={15} />
+                    Generate AI Recommendations
+                  </>
+                )}
+              </button>
+
+              {recommendationsError && (
+                <div className="ai-error">{recommendationsError}</div>
+              )}
+
+              {recommendationSuccess && (
+                <div className="ai-success">
+                  <CheckCircle2 size={16} />
+                  {" "}{recommendationSuccess}
+                </div>
+              )}
+
+              {advancedRecommendations && (
+                <div style={{ marginTop: "20px" }}>
+                  {advancedRecommendations.business_summary && (
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "10px",
+                        padding: "15px",
+                        marginBottom: "14px",
+                      }}
+                    >
+                      <h3 style={{ margin: "0 0 8px", color: "#1e293b" }}>
+                        Business Summary
+                      </h3>
+                      <p style={{ margin: 0, color: "#475569", lineHeight: 1.6 }}>
+                        {advancedRecommendations.business_summary}
+                      </p>
+                    </div>
+                  )}
+
+                  {advancedRecommendations.overall_observation && (
+                    <div
+                      style={{
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                        borderRadius: "10px",
+                        padding: "15px",
+                        marginBottom: "18px",
+                      }}
+                    >
+                      <h3 style={{ margin: "0 0 8px", color: "#1e40af" }}>
+                        Overall Observation
+                      </h3>
+                      <p style={{ margin: 0, color: "#1e40af", lineHeight: 1.6 }}>
+                        {advancedRecommendations.overall_observation}
+                      </p>
+                    </div>
+                  )}
+
+                  <h3 style={{ color: "#1e293b", fontSize: "16px" }}>
+                    Recommended Actions
+                  </h3>
+
+                  {advancedRecommendations.recommendations?.length > 0 ? (
+                    advancedRecommendations.recommendations.map((item, index) => (
+                      <div
+                        key={`${item.title}-${index}`}
+                        className="decision-card"
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "10px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <h3>
+                            {index + 1}. {item.title}
+                          </h3>
+
+                          <span className="decision-status">
+                            {item.priority || "Normal"} Priority
+                          </span>
+                        </div>
+
+                        <p>
+                          <strong>Problem:</strong> {item.problem}
+                        </p>
+                        <p>
+                          <strong>Reason:</strong> {item.reason}
+                        </p>
+                        <p>
+                          <strong>Suggested action:</strong>{" "}
+                          {item.suggested_action}
+                        </p>
+                        <p>
+                          <strong>Expected benefit:</strong>{" "}
+                          {item.expected_benefit}
+                        </p>
+
+                        <button
+                          type="button"
+                          className="ai-retry"
+                          onClick={() => saveRecommendation(item)}
+                          disabled={
+                            Boolean(savedRecommendationIds[item.title]) ||
+                            savingRecommendationId === item.title
+                          }
+                        >
+                          {savedRecommendationIds[item.title] ? (
+                            <>
+                              <CheckCircle2 size={15} />
+                              Saved to Decision Memory
+                            </>
+                          ) : savingRecommendationId === item.title ? (
+                            "Saving..."
+                          ) : (
+                            <>
+                              <Save size={15} />
+                              Save to Decision Memory
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p>No detailed recommendations were returned.</p>
+                  )}
+
+                  {advancedRecommendations.limitations?.length > 0 && (
+                    <div style={{ marginTop: "18px" }}>
+                      <h3 style={{ color: "#64748b", fontSize: "14px" }}>
+                        Data Limitations
+                      </h3>
+                      <ul style={{ color: "#64748b", lineHeight: 1.7 }}>
+                        {advancedRecommendations.limitations.map((item, index) => (
+                          <li key={index}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* AI DECISION MEMORY */}
+            <section className="ai-section ai-panel">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "12px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <h2 className="ai-section-title" style={{ marginBottom: 0 }}>
+                  <ClipboardList size={21} />
+                  AI Decision Memory
+                </h2>
+
+                <button
+                  type="button"
+                  className="ai-retry"
+                  onClick={fetchDecisionRecords}
+                  disabled={decisionsLoading}
+                >
+                  <RefreshCw size={14} />
+                  Refresh
+                </button>
+              </div>
+
+              <p className="ai-welcome" style={{ marginTop: "12px" }}>
+                Review saved AI recommendations, record your decisions, and
+                track their business outcomes.
+              </p>
+
+              {decisionsError && (
+                <div className="ai-error">{decisionsError}</div>
+              )}
+
+              {decisionSuccess && (
+                <div className="ai-success">
+                  <CheckCircle2 size={16} />
+                  {" "}{decisionSuccess}
+                </div>
+              )}
+
+              {decisionsLoading ? (
+                <p>Loading saved decisions...</p>
+              ) : decisionRecords.length === 0 ? (
+                <p>
+                  No saved recommendations yet. Generate AI recommendations
+                  and save one to start your Decision Memory.
+                </p>
+              ) : (
+                <>
+                  <p className="ai-stock-count">
+                    Saved recommendations:{" "}
+                    <strong>{decisionRecords.length}</strong>
+                  </p>
+
+                  {decisionRecords.map((decision) => (
+                    <div className="decision-card" key={decision.id}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "flex-start",
+                          gap: "12px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <h3>{decision.recommendation_title}</h3>
+                          <span
+                            className="decision-status"
+                            style={{
+                              color: getDecisionColor(decision.owner_decision),
+                            }}
+                          >
+                            {decision.owner_decision || "pending"}
+                          </span>
+                        </div>
+
+                        <span className="decision-status">
+                          {decision.priority || "Normal"} Priority
+                        </span>
+                      </div>
+
+                      {decision.recommendation_details && (
+                        <p style={{ whiteSpace: "pre-line" }}>
+                          {decision.recommendation_details}
+                        </p>
+                      )}
+
+                      <p className="decision-meta">
+                        Decision ID: {decision.id}
+                      </p>
+
+                      <div style={{ marginTop: "12px" }}>
+                        <strong style={{ fontSize: "13px", color: "#334155" }}>
+                          Owner Decision
+                        </strong>
+                        <div>
+                          <button
+                            type="button"
+                            className="decision-btn accept"
+                            disabled={decisionActionLoading === decision.id}
+                            onClick={() =>
+                              updateOwnerDecision(decision.id, "accepted")
+                            }
+                          >
+                            <ThumbsUp size={14} />
+                            Accept
+                          </button>
+
+                          <button
+                            type="button"
+                            className="decision-btn reject"
+                            disabled={decisionActionLoading === decision.id}
+                            onClick={() =>
+                              updateOwnerDecision(decision.id, "rejected")
+                            }
+                          >
+                            <ThumbsDown size={14} />
+                            Reject
+                          </button>
+
+                          <button
+                            type="button"
+                            className="decision-btn pending"
+                            disabled={decisionActionLoading === decision.id}
+                            onClick={() =>
+                              updateOwnerDecision(decision.id, "pending")
+                            }
+                          >
+                            <Clock size={14} />
+                            Pending
+                          </button>
+                        </div>
+                      </div>
+
+                      {decision.owner_decision === "accepted" && (
+                        <div style={{ marginTop: "12px" }}>
+                          <p>
+                            <strong>Outcome:</strong>{" "}
+                            {getOutcomeLabel(decision.outcome_status)}
+                          </p>
+
+                          {decision.action_taken && (
+                            <p>
+                              <strong>Action taken:</strong>{" "}
+                              {decision.action_taken}
+                            </p>
+                          )}
+
+                          {decision.outcome_notes && (
+                            <p>
+                              <strong>Outcome notes:</strong>{" "}
+                              {decision.outcome_notes}
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            className="decision-btn outcome"
+                            onClick={() => openOutcomeForm(decision)}
+                          >
+                            <ClipboardList size={14} />
+                            Record / Update Outcome
+                          </button>
+
+                          {/* NEW: TAKE ACTION WITH AI */}
+                          <button
+                            type="button"
+                            className="decision-btn"
+                            style={{ background: "#2563eb" }}
+                            onClick={() =>
+                              openAIActionAssistant(decision)
+                            }
+                          >
+                            <Sparkles size={14} />
+                            Take Action with AI
+                          </button>
+                        </div>
+                      )}
+
+                      {selectedOutcomeId === decision.id && (
+                        <form
+                          className="decision-form"
+                          onSubmit={saveOutcome}
+                        >
+                          <h3>Record Business Outcome</h3>
+
+                          <label htmlFor={`action-${decision.id}`}>
+                            Action Taken
+                          </label>
+                          <textarea
+                            id={`action-${decision.id}`}
+                            className="decision-textarea"
+                            value={actionTaken}
+                            onChange={(e) => setActionTaken(e.target.value)}
+                            placeholder="Describe what you actually did..."
+                          />
+
+                          <label htmlFor={`notes-${decision.id}`}>
+                            Outcome Notes
+                          </label>
+                          <textarea
+                            id={`notes-${decision.id}`}
+                            className="decision-textarea"
+                            value={outcomeNotes}
+                            onChange={(e) => setOutcomeNotes(e.target.value)}
+                            placeholder="What happened after taking the action?"
+                          />
+
+                          <label htmlFor={`status-${decision.id}`}>
+                            Business Outcome
+                          </label>
+                          <select
+                            id={`status-${decision.id}`}
+                            className="decision-select"
+                            value={outcomeStatus}
+                            onChange={(e) => setOutcomeStatus(e.target.value)}
+                          >
+                            <option value="improved">Improved</option>
+                            <option value="no_change">No Change</option>
+                            <option value="worsened">Worsened</option>
+                          </select>
+
+                          <button
+                            type="submit"
+                            className="decision-btn outcome"
+                            disabled={outcomeLoading}
+                          >
+                            <Save size={14} />
+                            {outcomeLoading ? "Saving..." : "Save Outcome"}
+                          </button>
+
+                          <button
+                            type="button"
+                            className="decision-btn pending"
+                            onClick={() => setSelectedOutcomeId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
+            </section>
+
+            {/* LOW STOCK ALERTS */}
             <section className="ai-section ai-panel">
               <h2 className="ai-section-title">
                 <Package size={21} />
@@ -855,6 +1489,7 @@ function AIAssistant() {
           </>
         )}
 
+        {/* AI BUSINESS CHAT */}
         <section className="ai-section ai-panel ai-chat-panel">
           <div className="ai-chat-header">
             <div className="ai-chat-avatar">
