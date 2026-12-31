@@ -87,7 +87,7 @@ app.include_router(business_health_router)
 app.include_router(ai_recommendations_router)
 app.include_router(business_simulator_router)
 app.include_router(ai_action_assistant_router)
-
+app.include_router(ai_decision_memory_router)
 
 @app.get("/")
 def home():
