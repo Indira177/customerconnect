@@ -18,6 +18,7 @@ import Reports from "./pages/Reports";
 import Reminders from "./pages/Reminders";
 import Settings from "./pages/Settings";
 import AIAssistant from "./pages/AIAssistant";
+import AIActionAssistant from "./pages/AIActionAssistant";
 
 function App() {
   const token = localStorage.getItem("access_token");
@@ -83,6 +84,17 @@ function App() {
         <Route
           path="/ai-assistant"
           element={token ? <AIAssistant /> : <Navigate to="/login" replace />}
+        />
+
+        <Route
+          path="/ai-action-assistant"
+          element={
+            token ? (
+              <AIActionAssistant />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
         />
 
         <Route path="*" element={<Navigate to="/" replace />} />
